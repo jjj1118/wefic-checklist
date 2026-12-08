@@ -93,7 +93,7 @@ const Wefic_SERIES_DATA: Record<number, { title: string; author: string; color: 
   78: { title: "돈 안 쓰면 죽는 병", author: "이두온", color: "#C3F8FF", imgUrl: "https://image.yes24.com/goods/141193511/XL" },
   79: { title: "새해 연습", author: "김지연", color: "#363062", imgUrl: "https://image.yes24.com/goods/141193522/XL" },
   80: { title: "사서 고생", author: "조우리", color: "#F99417", imgUrl: "https://image.yes24.com/goods/142968137/XL" },
-  81: { title: "소란한 속삭임", author: "예소연", color: "#FF6B6B", imgUrl: "https://image.yes24.com/goods/142968144/XL" },
+  81: { title: "소란한 속삭임", author: "예소연", color: "#FF6B6B", imgUrl: "https://img.ridicdn.net/cover/734002901/xxlarge" },
   82: { title: "초인의 세계", author: "이장욱", color: "#4D96FF", imgUrl: "https://image.yes24.com/goods/142968153/XL" },
   83: { title: "우리가 열 번을 나고 죽을 때", author: "성해나", color: "#6BCB77", imgUrl: "https://image.yes24.com/goods/143786442/XL" },
   84: { title: "김용호", author: "장진영", color: "#FFD93D", imgUrl: "https://image.yes24.com/goods/143786497/XL" },
@@ -113,14 +113,19 @@ const Wefic_SERIES_DATA: Record<number, { title: string; author: string; color: 
   98: { title: "찰스 부코스키 타자기", author: "박지영", color: "#C3F8FF", imgUrl: "https://image.yes24.com/goods/160226460/XL" },
   99: { title: "추분", author: "신민", color: "#363062", imgUrl: "https://image.yes24.com/goods/160226826/XL" },
   100: { title: "셀붕이의 도", author: "이미상", color: "#F99417", imgUrl: "https://image.yes24.com/goods/160227261/XL" },
-101: { title: "나의 사탄", author: "백은별", color: "#8F2733", imgUrl: "https://image.yes24.com/goods/188916332/XL"
-}, 
+  101: { title: "나의 사탄", author: "백은별", color: "#8F2733", imgUrl: "https://image.yes24.com/goods/188916332/XL" },
+  102: { title: "히든 스텝", author: "박재연", color: "#C49A6C", imgUrl: "https://image.yes24.com/goods/193410019/XL" },
+  103: { title: "펀치 드렁크 픽션", author: "서장원", color: "#7FC4A0", imgUrl: "https://image.yes24.com/goods/195804473/XL" },
+  104: { title: "수용성 플라시보", author: "박진호", color: "#5F84B3", imgUrl: "https://image.yes24.com/goods/201101114/XL" },
 };
+
+// 전체 권수: 위 목록에 책을 추가하면 자동으로 늘어나요
+const TOTAL_BOOKS = Math.max(...Object.keys(Wefic_SERIES_DATA).map(Number));
 
 const IMAGE_BASE_URL = "https://your-image-source.com";
 
 const generateWeficData = () => {
-  return Array.from({ length: 101 }, (_, i) => {
+  return Array.from({ length: TOTAL_BOOKS }, (_, i) => {
     const id = i + 1;
     const info = Wefic_SERIES_DATA[id] || { title: "출간 예정", author: "위즈덤하우스", color: "#f0f0f0" };
     const finalImgUrl = info.imgUrl ? info.imgUrl : `${IMAGE_BASE_URL}/wefic_${id}.jpg`;
@@ -149,12 +154,27 @@ export default function App() {
     document.title = "Wefic checklist";
   }, []);
   useEffect(() => {
-    const saved = localStorage.getItem('Wefic-checklist18');
-    if (saved) {
-      setBooks(JSON.parse(saved));
-    } else {
-      setBooks(generateWeficData());
+    // 책 정보(제목·표지·새로 나온 책)는 항상 코드의 최신 목록을 쓰고,
+    // 브라우저에 저장된 건 체크 기록만 가져와요. 그래서 목록을 고쳐도 체크가 유지돼요.
+    const fresh = generateWeficData();
+    try {
+      const saved = localStorage.getItem('Wefic-checklist18');
+      if (saved) {
+        const savedById = new Map<number, Partial<Book>>(
+          (JSON.parse(saved) as Partial<Book>[]).map(b => [Number(b.id), b])
+        );
+        setBooks(fresh.map(book => {
+          const s = savedById.get(book.id);
+          return s
+            ? { ...book, read: !!s.read, owned: !!s.owned, wishlist: !!s.wishlist, updatedAt: s.updatedAt || 0 }
+            : book;
+        }));
+        return;
+      }
+    } catch {
+      // 저장된 값이 깨져 있으면 새 목록으로 시작
     }
+    setBooks(fresh);
   }, []);
 
   // Save to LocalStorage
@@ -180,7 +200,8 @@ export default function App() {
 
   const stats = useMemo(() => {
     const readCount = books.filter(b => b.read).length;
-    return { readCount };
+    const percent = books.length ? Math.round((readCount / books.length) * 100) : 0;
+    return { readCount, percent };
   }, [books]);
 
   const filteredBooks = useMemo(() => {
@@ -206,7 +227,7 @@ export default function App() {
               </div>
               <div>
                 <h1 className="text-2xl font-bold tracking-tight text-gray-900">Wefic Checklist</h1>
-                <p className="text-xs text-gray-500 font-medium uppercase tracking-widest">Series 001-100</p>
+                <p className="text-xs text-gray-500 font-medium uppercase tracking-widest">Series 001-{String(TOTAL_BOOKS).padStart(3, '0')}</p>
               </div>
             </div>
           </div>
@@ -216,12 +237,12 @@ export default function App() {
             <div className="col-span-1 md:col-span-2">
               <div className="flex justify-between items-end mb-2">
                 <span className="text-sm font-semibold text-gray-600">Reading Progress</span>
-                <span className="text-3xl font-black text-gray-900">{stats.readCount}<span className="text-sm font-normal text-gray-400">/101</span></span>
+                <span className="text-3xl font-black text-gray-900">{stats.readCount}<span className="text-sm font-normal text-gray-400">/{TOTAL_BOOKS}</span></span>
               </div>
               <div className="h-3 w-full bg-gray-100 rounded-full overflow-hidden">
                 <motion.div 
                   initial={{ width: 0 }}
-                  animate={{ width: `${stats.readCount}%` }}
+                  animate={{ width: `${stats.percent}%` }}
                   className="h-full bg-black rounded-full"
                 />
               </div>
@@ -272,7 +293,11 @@ export default function App() {
                 exit={{ opacity: 0, scale: 0.9 }}
                 className="group"
               >
-                <div className="bg-white rounded-2xl overflow-hidden border border-gray-100 flex flex-col h-full shadow-sm hover:shadow-md transition-shadow">
+                <div className={`bg-white rounded-2xl overflow-hidden border-[3px] flex flex-col h-full transition-all duration-300 ${
+                  book.read
+                    ? 'border-black shadow-lg'
+                    : 'border-gray-100 shadow-sm hover:shadow-md'
+                }`}>
                   {/* Book Cover */}
                   <div className="aspect-[150/220] w-full relative overflow-hidden flex items-center justify-center bg-gray-50">
                     {/* Actual Image */}
@@ -361,7 +386,7 @@ export default function App() {
                 </div>
                 <div className="text-right">
                   <p className="text-[10px] font-bold text-gray-400 uppercase">Progress</p>
-                  <p className="text-3xl font-black text-gray-900">{stats.readCount}%</p>
+                  <p className="text-3xl font-black text-gray-900">{stats.percent}%</p>
                 </div>
               </div>
 
