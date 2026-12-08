@@ -3,14 +3,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  CheckCircle2, 
-  Search, 
-  BookOpen, 
-  Sparkles
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import {
+  CheckCircle2,
+  Search,
+  BookOpen,
+  Sparkles,
+  ArrowLeftRight
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { BackupModal, ReadRecord, takeBackupFromUrl } from './Backup';
 
 const Wefic_SERIES_DATA: Record<number, { title: string; author: string; color: string; initialRead?: boolean; imgUrl?: string }> = {
   1: { title: "파쇄", author: "구병모", color: "#FF6B6B", imgUrl: "https://image.yes24.com/goods/117828174/XL" },
@@ -144,15 +146,49 @@ const generateWeficData = () => {
 
 type Book = ReturnType<typeof generateWeficData>[0];
 
+type Filter = 'all' | 'unread' | 'read';
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'unread', label: 'Unread' },
+  { key: 'read', label: 'Read' },
+];
+
 export default function App() {
   const [books, setBooks] = useState<Book[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [filter, setFilter] = useState<'all' | 'read'>('all');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [backupOpen, setBackupOpen] = useState(false);
+  const [incomingBackup, setIncomingBackup] = useState<string | null>(null);
+
+  // 백업 링크(#backup=...)로 들어오면 불러오기 화면 열기
+  useEffect(() => {
+    const code = takeBackupFromUrl();
+    if (code) {
+      setIncomingBackup(code);
+      setBackupOpen(true);
+    }
+  }, []);
+
+  const closeBackup = useCallback(() => {
+    setBackupOpen(false);
+    setIncomingBackup(null);
+  }, []);
+
+  const readRecords = useMemo<ReadRecord[]>(
+    () => books.filter(b => b.read).map(b => ({ id: b.id, updatedAt: b.updatedAt })),
+    [books]
+  );
+
+  const restoreBackup = useCallback((records: ReadRecord[]) => {
+    const byId = new Map(records.map(r => [r.id, r.updatedAt]));
+    setBooks(prev => prev.map(book =>
+      byId.has(book.id)
+        ? { ...book, read: true, updatedAt: byId.get(book.id) || 0 }
+        : { ...book, read: false, updatedAt: 0 }
+    ));
+  }, []);
 
   // Initialize and Load from LocalStorage
-  useEffect(() => {
-    document.title = "Wefic checklist";
-  }, []);
   useEffect(() => {
     // 책 정보(제목·표지·새로 나온 책)는 항상 코드의 최신 목록을 쓰고,
     // 브라우저에 저장된 건 체크 기록만 가져와요. 그래서 목록을 고쳐도 체크가 유지돼요.
@@ -210,10 +246,17 @@ export default function App() {
                            book.author.toLowerCase().includes(searchQuery.toLowerCase()) ||
                            book.id.toString().includes(searchQuery);
       
-      if (filter === 'all') return matchesSearch;
-      return matchesSearch && book.read; 
+      if (filter === 'read') return matchesSearch && book.read;
+      if (filter === 'unread') return matchesSearch && !book.read;
+      return matchesSearch;
     });
   }, [books, searchQuery, filter]);
+
+  const filterCounts: Record<Filter, number> = {
+    all: books.length,
+    unread: books.length - stats.readCount,
+    read: stats.readCount,
+  };
 
   return (
     <div className="min-h-screen pb-20 bg-[#fcfcfc]">
@@ -230,6 +273,13 @@ export default function App() {
                 <p className="text-xs text-gray-500 font-medium uppercase tracking-widest">Series 001-{String(TOTAL_BOOKS).padStart(3, '0')}</p>
               </div>
             </div>
+            <button
+              onClick={() => setBackupOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
+            >
+              <ArrowLeftRight className="w-4 h-4" />
+              <span>백업</span>
+            </button>
           </div>
 
           {/* Progress Section */}
@@ -265,17 +315,18 @@ export default function App() {
             />
           </div>
           <div className="flex p-1 bg-gray-100 rounded-xl w-full md:w-auto overflow-x-auto">
-            {(['all', 'read'] as const).map((f) => (
+            {FILTERS.map(({ key, label }) => (
               <button
-                key={f}
-                onClick={() => setFilter(f)}
-                className={`px-4 py-1.5 rounded-lg text-sm font-medium capitalize transition-all whitespace-nowrap ${
-                  filter === f 
-                    ? 'bg-white shadow-sm text-black' 
+                key={key}
+                onClick={() => setFilter(key)}
+                className={`flex-1 md:flex-none px-4 py-1.5 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
+                  filter === key
+                    ? 'bg-white shadow-sm text-black'
                     : 'text-gray-500 hover:text-gray-700'
                 }`}
               >
-                {f}
+                {label}
+                <span className={`ml-1.5 text-xs ${filter === key ? 'text-gray-400' : 'text-gray-400/80'}`}>{filterCounts[key]}</span>
               </button>
             ))}
           </div>
@@ -438,6 +489,15 @@ export default function App() {
           <div className="text-gray-400 hover:text-black transition-colors"><BookOpen className="w-5 h-5" /></div>
         </div>
       </footer>
+
+      <BackupModal
+        open={backupOpen}
+        onClose={closeBackup}
+        readRecords={readRecords}
+        maxId={TOTAL_BOOKS}
+        incoming={incomingBackup}
+        onRestore={restoreBackup}
+      />
     </div>
   );
 }
